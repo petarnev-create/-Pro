@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>リハ管理Pro - 視認性向上版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root { --slot-height: 80px; }
+        body { font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif; }
+        
+        .time-slot-row { height: var(--slot-height); border-bottom: 1px solid #e2e8f0; }
+        .slot-cell { position: relative; min-width: 160px; border-right: 1px solid #e2e8f0; background-color: white; }
+        
+        .booking-card { 
+            position: absolute;
+            top: 3px;
+            left: 3px;
+            width: calc(100% - 6px);
+            border-radius: 8px;
+            padding: 8px 10px;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            z-index: 20;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border-left: 5px solid transparent;
+        }
+
+        .booking-card:hover { transform: translateY(-2px); z-index: 50; box-shadow: 0 12px 20px -5px rgba(0,0,0,0.15); }
+        
+        /* ステータス別カラー */
+        .status-reserved { background-color: #ffffff; border-color: #2563eb; color: #1e3a8a; border-top: 1px solid #f1f5f9; border-right: 1px solid #f1f5f9; }
+        .status-completed { background-color: #f0fdf4; border-color: #10b981; color: #064e3b; opacity: 0.9; }
+        .status-cancelled { background-color: #f9fafb; border-color: #d1d5db; color: #9ca3af; text-decoration: line-through; }
+        
+        .has-bus { background-color: #fffbeb !important; border-color: #f59e0b !important; }
+        
+        /* カード内のテキストサイズ向上 */
+        .patient-name-text {
+            font-size: 0.95rem; /* サイズアップ */
+            font-weight: 800;
+            line-height: 1.2;
+            word-break: break-all;
+        }
+
+        .badge { padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 900; margin-left: 4px; line-height: 1; }
+        .badge-bus { background-color: #f59e0b; color: white; }
+        .badge-alert-danger { background-color: #ef4444; color: white; box-shadow: 0 0 6px rgba(239, 68, 68, 0.4); }
+        .badge-alert-warning { background-color: #f59e0b; color: white; }
+
+        .table-container { max-height: calc(100vh - 240px); overflow: auto; scrollbar-width: thin; }
+        .time-column { background-color: #f8fafc; font-weight: 800; color: #475569; position: sticky; left: 0; z-index: 40; border-right: 2px solid #e2e8f0; width: 80px; text-align: center; font-size: 0.8rem; }
+        .sticky-header { position: sticky; top: 0; z-index: 45; }
+
+        .mode-switch { display: flex; background: #1e1b4b; padding: 4px; border-radius: 12px; }
+        .mode-switch button { padding: 6px 16px; border-radius: 8px; font-size: 14px; font-weight: bold; color: #94a3b8; transition: all 0.2s; }
+        .mode-switch button.active { background: #3b82f6; color: white; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }
+
+        .form-section { border-left: 4px solid #f1f5f9; padding-left: 1rem; margin-bottom: 1.5rem; }
+        .form-label { font-size: 0.75rem; font-weight: 900; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 0.4rem; }
+        
+        .modal-content-scroll { max-height: 80vh; overflow-y: auto; scrollbar-width: thin; padding-right: 8px; }
+
+        .quick-date-btn {
+            background: white; border: 1px solid #e2e8f0; padding: 8px 12px; border-radius: 8px;
+            font-size: 0.8rem; font-weight: bold; color: #475569; transition: all 0.2s;
+        }
+        .quick-date-btn:hover { background: #f8fafc; border-color: #3b82f6; color: #3b82f6; }
+
+        .date-input-chip {
+            appearance: none; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;
+            padding: 8px; font-weight: bold; text-align: center; cursor: pointer; outline: none; transition: all 0.2s; font-size: 0.9rem;
+        }
+
+        .header-date-input {
+            background: transparent; border: none; color: white; font-weight: 900; font-size: 1.2rem;
+            text-align: center; cursor: pointer; outline: none; padding: 4px 10px; border-radius: 8px;
+        }
+        .header-date-input::-webkit-calendar-picker-indicator { filter: invert(1); cursor: pointer; }
+
+        .break-row { background-color: #f1f5f9; height: 35px !important; }
+        .unit-indicator { font-size: 11px; font-weight: 800; background: rgba(0,0,0,0.05); padding: 2px 6px; border-radius: 4px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 overflow-hidden">
+
+    <nav class="bg-indigo-950 text-white px-4 py-4 shadow-lg sticky top-0 z-50">
+        <div class="max-w-[1900px] mx-auto flex flex-wrap justify-between items-center gap-4">
+            <div class="flex items-center space-x-3">
+                <div class="bg-blue-500 p-2 rounded-xl shadow-lg shadow-blue-500/20"><i class="fas fa-calendar-check text-xl"></i></div>
+                <div>
+                    <h1 class="text-lg font-black tracking-tight leading-none">リハ管理Pro</h1>
+                    <p class="text-[10px] text-indigo-300 font-bold uppercase tracking-widest mt-0.5">Clinic Management System</p>
+                </div>
+            </div>
+            
+            <div class="mode-switch shadow-inner">
+                <button id="modeDay" onclick="setViewMode('day')" class="active">日表示</button>
+                <button id="modeWeek" onclick="setViewMode('week')">週間表示</button>
+            </div>
+
+            <div class="flex items-center bg-white/5 rounded-2xl p-1 border border-white/10">
+                <button onclick="changeDate(-1)" class="p-2 hover:bg-white/10 rounded-xl transition"><i class="fas fa-chevron-left"></i></button>
+                <div class="px-3 flex items-center gap-1 hover:bg-white/10 rounded-xl transition">
+                    <input type="date" id="mainDatePicker" onchange="jumpToDate(this.value)" class="header-date-input">
+                    <span id="displayDayOfWeek" class="text-indigo-300 font-black text-sm"></span>
+                </div>
+                <button onclick="changeDate(1)" class="p-2 hover:bg-white/10 rounded-xl transition"><i class="fas fa-chevron-right"></i></button>
+            </div>
+
+            <div class="flex space-x-3">
+                <button onclick="toggleStaffManager()" class="bg-white/5 hover:bg-white/10 px-4 py-2 rounded-xl text-sm font-bold transition border border-white/10">スタッフ</button>
+                <button onclick="toggleMasterView()" class="bg-white/5 hover:bg-white/10 px-4 py-2 rounded-xl text-sm font-bold transition border border-white/10">患者名簿</button>
+                <button onclick="openModal()" class="bg-blue-500 hover:bg-blue-400 text-white px-6 py-2 rounded-xl font-black transition shadow-[0_8px_20px_rgba(59,130,246,0.4)] text-sm">+ 新規予約</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-[1900px] mx-auto p-4">
+        <!-- サマリーカード -->
+        <div class="grid grid-cols-4 gap-4 mb-4">
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between">
+                <div>
+                    <span class="text-[10px] font-black text-slate-400 uppercase block mb-1">本日の合計単位</span>
+                    <p id="statTotalUnits" class="text-2xl font-black leading-none text-slate-800">0 単位</p>
+                </div>
+                <div class="w-10 h-10 bg-blue-50 rounded-xl flex items-center justify-center text-blue-500"><i class="fas fa-chart-line text-lg"></i></div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between">
+                <div>
+                    <span class="text-[10px] font-black text-slate-400 uppercase block mb-1">予約件数</span>
+                    <p id="statTotalBookings" class="text-2xl font-black leading-none text-slate-800">0 件</p>
+                </div>
+                <div class="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-500"><i class="fas fa-user-clock text-lg"></i></div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between">
+                <div>
+                    <span class="text-[10px] font-black text-slate-400 uppercase block mb-1">送迎利用</span>
+                    <p id="statBusCount" class="text-2xl font-black leading-none text-amber-600">0 名</p>
+                </div>
+                <div class="w-10 h-10 bg-amber-50 rounded-xl flex items-center justify-center text-amber-500"><i class="fas fa-bus text-lg"></i></div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between">
+                <div>
+                    <span class="text-[10px] font-black text-slate-400 uppercase block mb-1">期限アラート</span>
+                    <p id="statAlerts" class="text-2xl font-black leading-none text-red-600">0 名</p>
+                </div>
+                <div class="w-10 h-10 bg-red-50 rounded-xl flex items-center justify-center text-red-500"><i class="fas fa-exclamation-triangle text-lg"></i></div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+            <div class="table-container" id="tableContainer">
+                <table class="w-full border-collapse" id="schedulerTable">
+                    <thead class="sticky-header">
+                        <tr id="headerRowMain" class="bg-slate-50/90 backdrop-blur-md"></tr>
+                        <tr id="headerRowStaff" class="bg-slate-50/90 backdrop-blur-md"></tr>
+                    </thead>
+                    <tbody id="schedulerBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- 予約登録モーダル -->
+    <div id="bookingModal" class="fixed inset-0 bg-slate-900/60 hidden flex items-center justify-center z-[200] backdrop-blur-sm p-4">
+        <div class="bg-white rounded-[2rem] w-full max-w-lg shadow-2xl overflow-hidden border border-slate-200">
+            <div class="p-6 flex justify-between items-center border-b bg-slate-50/50">
+                <div>
+                    <h2 class="text-2xl font-black text-slate-800" id="modalTitle">予約登録</h2>
+                    <p id="modalSubtitle" class="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Schedule Details</p>
+                </div>
+                <button onclick="closeModal()" class="w-10 h-10 flex items-center justify-center rounded-full bg-white text-slate-400 hover:text-slate-600 shadow-md border border-slate-100 transition">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <form id="bookingForm" class="p-8 modal-content-scroll">
+                <input type="hidden" id="bookingId">
+                <input type="hidden" id="originalBookingDate">
+                
+                <div class="form-section">
+                    <label class="form-label">予約日</label>
+                    <input type="date" id="bookingDate" required class="w-full bg-slate-50 border border-slate-200 rounded-2xl p-4 font-black text-slate-700 outline-none focus:ring-4 focus:ring-blue-500/10">
+                </div>
+
+                <div class="form-section">
+                    <label class="form-label">患者名</label>
+                    <input type="text" id="patientName" required list="patientList" placeholder="氏名を入力..." onchange="autoFillPatientData(this.value)" class="w-full border border-slate-200 rounded-2xl p-4 font-black text-xl outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-400 bg-white transition shadow-inner">
+                    <datalist id="patientList"></datalist>
+                </div>
+
+                <div class="form-section">
+                    <label class="form-label">スケジュール設定</label>
+                    <div class="grid grid-cols-3 gap-4">
+                        <div class="space-y-1">
+                            <label class="text-[10px] font-black text-slate-400 ml-1 uppercase">担当者</label>
+                            <select id="therapistSelect" class="w-full border border-slate-200 rounded-xl p-3 font-bold bg-white text-sm outline-none"></select>
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-[10px] font-black text-slate-400 ml-1 uppercase">開始</label>
+                            <select id="startTimeSelect" class="w-full border border-slate-200 rounded-xl p-3 font-bold bg-white text-sm font-mono outline-none"></select>
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-[10px] font-black text-slate-400 ml-1 uppercase">単位</label>
+                            <select id="units" class="w-full border border-slate-200 rounded-xl p-3 font-bold bg-white text-sm outline-none">
+                                <option value="1">1単位</option>
+                                <option value="2">2単位</option>
+                                <option value="3">3単位</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section !border-amber-100">
+                    <label class="form-label text-amber-600">標準的算定開始日（起算日）</label>
+                    <div class="bg-amber-50/40 p-5 rounded-2xl border border-amber-100/50">
+                        <div class="flex flex-wrap gap-2 mb-4">
+                            <button type="button" onclick="setQuickDate(0)" class="quick-date-btn">今日</button>
+                            <button type="button" onclick="setQuickDate(-30)" class="quick-date-btn">1ヶ月前</button>
+                            <button type="button" onclick="setQuickDate(-150)" class="quick-date-btn text-red-600 border-red-100 bg-red-50/50">150日前</button>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <div class="flex-1 flex gap-2">
+                                <select id="inputYear" onchange="syncFromSelectors()" class="date-input-chip flex-1"></select>
+                                <select id="inputMonth" onchange="syncFromSelectors()" class="date-input-chip flex-1"></select>
+                                <select id="inputDay" onchange="syncFromSelectors()" class="date-input-chip flex-1"></select>
+                            </div>
+                            <div class="relative">
+                                <div class="w-12 h-12 flex items-center justify-center bg-white rounded-xl border border-amber-200 text-amber-500 shadow-md cursor-pointer hover:bg-amber-50 transition">
+                                    <i class="fas fa-calendar-alt text-xl"></i>
+                                    <input type="date" id="firstVisitDate" oninput="syncFromCalendar(this.value)" class="absolute inset-0 opacity-0 cursor-pointer">
+                                </div>
+                            </div>
+                        </div>
+                        <div id="expiryProgressContainer" class="mt-4 hidden bg-white p-4 rounded-xl border border-amber-100/50 shadow-sm">
+                            <div class="flex justify-between items-center mb-2">
+                                <span id="elapsedDaysDisplay" class="text-xs font-black text-amber-600">--日経過</span>
+                                <span id="daysLeftText" class="text-[10px] font-black px-2 py-1 rounded-lg"></span>
+                            </div>
+                            <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                                <div id="expiryProgressBar" class="h-full transition-all duration-700" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-section !border-slate-100">
+                    <div class="flex items-center p-4 bg-slate-50 rounded-2xl border border-slate-100 cursor-pointer hover:bg-slate-100 transition">
+                        <input type="checkbox" id="useBus" class="w-6 h-6 text-blue-600 rounded-lg border-slate-300">
+                        <label for="useBus" class="ml-4 flex-1 font-black text-slate-700 text-base cursor-pointer">送迎サービスを利用する</label>
+                        <i class="fas fa-bus text-slate-400 text-lg"></i>
+                    </div>
+                </div>
+
+                <div class="flex gap-4 mt-6">
+                    <button type="button" id="deleteBtn" onclick="deleteBooking()" class="hidden px-6 py-4 bg-red-50 text-red-500 rounded-2xl font-black hover:bg-red-100 transition">
+                        <i class="fas fa-trash-alt text-lg"></i>
+                    </button>
+                    <button type="submit" class="flex-1 bg-blue-600 text-white py-4 rounded-2xl font-black shadow-[0_12px_24px_rgba(37,99,235,0.3)] hover:bg-blue-700 active:scale-[0.98] transition-all text-lg">
+                        保存する
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- スタッフ・名簿モーダル -->
+    <div id="staffModal" class="fixed inset-0 bg-slate-900/60 hidden flex items-center justify-center z-[110] backdrop-blur-sm">
+        <div class="bg-white p-8 rounded-3xl w-full max-w-sm shadow-2xl mx-4 border border-slate-100">
+            <h2 class="text-2xl font-black mb-6 flex items-center gap-3"><i class="fas fa-users-cog text-blue-500"></i>スタッフ管理</h2>
+            <div class="flex gap-2 mb-6">
+                <input type="text" id="newStaffName" placeholder="氏名 PT/OT" class="flex-1 border border-slate-200 rounded-xl p-4 outline-none focus:border-blue-400 bg-slate-50 shadow-inner font-bold">
+                <button onclick="addStaff()" class="bg-blue-600 text-white px-5 rounded-xl font-bold shadow-lg">追加</button>
+            </div>
+            <div class="border border-slate-100 rounded-2xl max-h-60 overflow-y-auto mb-6 bg-slate-50/30" id="staffListContainer"></div>
+            <button onclick="toggleStaffManager()" class="w-full py-3 text-slate-400 font-bold hover:text-slate-600 transition">閉じる</button>
+        </div>
+    </div>
+
+    <div id="masterModal" class="fixed inset-0 bg-slate-900/60 hidden flex items-center justify-center z-[110] backdrop-blur-sm p-4">
+        <div class="bg-white p-8 rounded-[2.5rem] w-full max-w-3xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden border border-slate-200">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-black flex items-center gap-3"><i class="fas fa-address-book text-blue-500"></i>患者名簿</h2>
+                <div class="relative w-64">
+                    <i class="fas fa-search absolute left-4 top-4 text-slate-400 text-sm"></i>
+                    <input type="text" id="masterSearch" oninput="filterMasterList()" placeholder="氏名検索..." class="w-full pl-10 p-3.5 border border-slate-200 rounded-2xl bg-slate-50 outline-none text-sm font-bold focus:border-blue-400 transition shadow-inner">
+                </div>
+            </div>
+            <div class="overflow-y-auto flex-1 border border-slate-100 rounded-2xl shadow-inner bg-slate-50/10">
+                <table class="w-full text-left">
+                    <thead class="bg-slate-50 sticky top-0 border-b border-slate-200">
+                        <tr>
+                            <th class="p-4 text-xs font-black text-slate-400 uppercase tracking-widest">氏名</th>
+                            <th class="p-4 text-xs font-black text-slate-400 uppercase tracking-widest text-center">起算日</th>
+                            <th class="p-4 text-xs font-black text-slate-400 uppercase tracking-widest text-center">送迎</th>
+                            <th class="p-4 text-xs font-black text-slate-400 uppercase tracking-widest text-right">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="masterTableBody"></tbody>
+                </table>
+            </div>
+            <button onclick="toggleMasterView()" class="mt-6 w-full py-4 bg-slate-100 text-slate-600 rounded-2xl font-black hover:bg-slate-200 transition">閉じる</button>
+        </div>
+    </div>
+
+    <script>
+        let currentDate = new Date();
+        let viewMode = 'day'; 
+        const timeSlots = [
+            "09:00", "09:23", "09:46", "10:09", "10:32", "10:55", "11:18", "11:41", 
+            "BREAK", 
+            "14:09", "14:32", "14:55", "15:18", "15:41", "16:04", "16:27", "16:50"
+        ];
+        
+        let staffMembers = JSON.parse(localStorage.getItem('rehab_staff')) || ["小田 PT", "藤来 PT", "佐々木 OT"];
+        let patientMaster = JSON.parse(localStorage.getItem('rehab_patients')) || {};
+        let allBookings = JSON.parse(localStorage.getItem('rehab_bookings')) || {};
+
+        function getDs(date) { 
+            const d = new Date(date);
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+        
+        function saveToLocal() {
+            localStorage.setItem('rehab_staff', JSON.stringify(staffMembers));
+            localStorage.setItem('rehab_patients', JSON.stringify(patientMaster));
+            localStorage.setItem('rehab_bookings', JSON.stringify(allBookings));
+        }
+
+        window.onload = init;
+
+        function init() {
+            populateSelectors();
+            populateTimeSelect();
+            refreshUI();
+            updatePatientDatalist();
+            document.getElementById('bookingForm').addEventListener('submit', handleFormSubmit);
+        }
+
+        function populateSelectors() {
+            const yearSel = document.getElementById('inputYear');
+            const monthSel = document.getElementById('inputMonth');
+            const daySel = document.getElementById('inputDay');
+            yearSel.innerHTML = ''; monthSel.innerHTML = ''; daySel.innerHTML = '';
+            const curYear = new Date().getFullYear();
+            for(let y = curYear; y >= curYear - 5; y--) yearSel.innerHTML += `<option value="${y}">${y}年</option>`;
+            for(let m = 1; m <= 12; m++) monthSel.innerHTML += `<option value="${m}">${m}月</option>`;
+            for(let d = 1; d <= 31; d++) daySel.innerHTML += `<option value="${d}">${d}日</option>`;
+        }
+
+        function populateTimeSelect() {
+            const sel = document.getElementById('startTimeSelect');
+            sel.innerHTML = '';
+            timeSlots.forEach(t => {
+                if(t !== "BREAK") sel.innerHTML += `<option value="${t}">${t}</option>`;
+            });
+        }
+
+        function syncFromSelectors() {
+            const y = document.getElementById('inputYear').value;
+            const m = document.getElementById('inputMonth').value.padStart(2, '0');
+            const d = document.getElementById('inputDay').value.padStart(2, '0');
+            const fullDate = `${y}-${m}-${d}`;
+            document.getElementById('firstVisitDate').value = fullDate;
+            updateElapsedDisplay(fullDate);
+        }
+
+        function syncFromCalendar(val) {
+            if(!val) return;
+            const parts = val.split('-');
+            document.getElementById('inputYear').value = parseInt(parts[0]);
+            document.getElementById('inputMonth').value = parseInt(parts[1]);
+            document.getElementById('inputDay').value = parseInt(parts[2]);
+            document.getElementById('firstVisitDate').value = val;
+            updateElapsedDisplay(val);
+        }
+
+        function setQuickDate(offset) {
+            const d = new Date();
+            d.setDate(d.getDate() + offset);
+            syncFromCalendar(getDs(d));
+        }
+
+        function refreshUI() { 
+            updateDateDisplay(); 
+            renderTable(); 
+            updateStats(); 
+            renderStaffList();
+        }
+        
+        function updateDateDisplay() {
+            const d = currentDate;
+            const ds = getDs(d);
+            const dayNames = ["日","月","火","水","木","金","土"];
+            document.getElementById('mainDatePicker').value = ds;
+            document.getElementById('displayDayOfWeek').textContent = `(${dayNames[d.getDay()]})`;
+        }
+
+        function changeDate(days) {
+            currentDate.setDate(currentDate.getDate() + days);
+            refreshUI();
+        }
+
+        function jumpToDate(val) {
+            if(!val) return;
+            currentDate = new Date(val);
+            refreshUI();
+        }
+
+        function setViewMode(mode) {
+            viewMode = mode;
+            document.getElementById('modeDay').classList.toggle('active', mode === 'day');
+            document.getElementById('modeWeek').classList.toggle('active', mode === 'week');
+            refreshUI();
+        }
+
+        function renderTable() {
+            const hMain = document.getElementById('headerRowMain');
+            const hStaff = document.getElementById('headerRowStaff');
+            const body = document.getElementById('schedulerBody');
+            
+            hMain.innerHTML = '<th class="time-column border-b" rowspan="2"></th>';
+            hStaff.innerHTML = '';
+            body.innerHTML = '';
+
+            if (viewMode === 'day') {
+                staffMembers.forEach(s => hMain.innerHTML += `<th class="p-4 border-b border-r text-indigo-950 font-black text-base">${s}</th>`);
+                hStaff.style.display = 'none';
+                timeSlots.forEach(time => {
+                    if (time === "BREAK") {
+                        body.innerHTML += `<tr class="break-row"><td class="time-column text-[10px] font-black text-slate-300 border-r bg-slate-50 flex items-center justify-center">BREAK</td><td class="bg-slate-100/30 border-r" colspan="${staffMembers.length}"></td></tr>`;
+                    } else {
+                        let cells = staffMembers.map(s => `<td class="slot-cell" data-time="${time}" data-staff="${s}" data-date="${getDs(currentDate)}" onclick="openQuickModal('${getDs(currentDate)}', '${time}', '${s}')"></td>`).join('');
+                        body.innerHTML += `<tr class="time-slot-row"><td class="time-column font-mono text-sm flex items-center justify-center">${time}</td>${cells}</tr>`;
+                    }
+                });
+            } else {
+                hStaff.style.display = 'table-row';
+                let weekDates = [];
+                for(let i=0; i<7; i++) {
+                    let d = new Date(currentDate); d.setDate(d.getDate() + i);
+                    weekDates.push(d);
+                    const isToday = getDs(d) === getDs(new Date());
+                    const colorClass = isToday ? 'bg-blue-50 text-blue-700' : 'text-slate-600';
+                    hMain.innerHTML += `<th class="p-3 border-b border-r text-sm font-black ${colorClass}" colspan="${staffMembers.length}">${d.getMonth()+1}/${d.getDate()} <span class="opacity-50 text-[11px]">(${["日","月","火","水","木","金","土"][d.getDay()]})</span></th>`;
+                    staffMembers.forEach(s => hStaff.innerHTML += `<th class="text-[10px] text-slate-400 bg-slate-50 border-r py-2 font-black">${s.split(' ')[0]}</th>`);
+                }
+                timeSlots.forEach(time => {
+                    if (time === "BREAK") {
+                        body.innerHTML += `<tr class="break-row"><td class="time-column border-r bg-slate-50"></td><td class="bg-slate-100/30 border-r" colspan="${(7 * staffMembers.length)}"></td></tr>`;
+                    } else {
+                        let row = `<tr class="time-slot-row"><td class="time-column font-mono text-sm flex items-center justify-center">${time}</td>`;
+                        weekDates.forEach(d => staffMembers.forEach(s => row += `<td class="slot-cell" data-time="${time}" data-staff="${s}" data-date="${getDs(d)}" onclick="openQuickModal('${getDs(d)}', '${time}', '${s}')"></td>`));
+                        body.innerHTML += row + `</tr>`;
+                    }
+                });
+            }
+            updateTherapistSelect();
+            drawBookings();
+        }
+
+        function drawBookings() {
+            const range = (viewMode === 'day') ? 1 : 7;
+            for (let i = 0; i < range; i++) {
+                let d = new Date(currentDate); d.setDate(d.getDate() + i);
+                const ds = getDs(d);
+                (allBookings[ds] || []).forEach(b => {
+                    const cell = document.querySelector(`.slot-cell[data-date="${ds}"][data-time="${b.startTime}"][data-staff="${b.therapist}"]`);
+                    if (cell) {
+                        const card = document.createElement('div');
+                        card.className = `booking-card status-${b.status} ${b.useBus ? 'has-bus' : ''}`;
+                        card.style.height = `calc(${(b.units * 100)}% - 6px)`;
+                        
+                        const elapsed = b.firstVisitDate ? Math.floor((new Date() - new Date(b.firstVisitDate)) / (1000 * 60 * 60 * 24)) : 0;
+                        const isDanger = elapsed >= 150;
+                        const isWarning = elapsed >= 140 && !isDanger;
+
+                        card.innerHTML = `
+                            <div class="flex justify-between items-start mb-1">
+                                <span class="patient-name-text truncate flex-1">${b.patientName}</span>
+                                <div class="flex shrink-0">
+                                    ${b.useBus ? '<span class="badge badge-bus" title="送迎あり"><i class="fas fa-bus"></i></span>' : ''}
+                                    ${isDanger ? '<span class="badge badge-alert-danger" title="150日超過！">!</span>' : isWarning ? '<span class="badge badge-alert-warning" title="まもなく150日">!</span>' : ''}
+                                </div>
+                            </div>
+                            <div class="mt-auto flex justify-between items-center">
+                                <span class="unit-indicator">${b.units}単位</span>
+                                <span class="text-[10px] text-slate-400 group-hover:text-blue-500 transition-colors"><i class="fas fa-edit"></i></span>
+                            </div>`;
+                        card.onclick = (e) => { e.stopPropagation(); openModal(b, ds); };
+                        cell.appendChild(card);
+                    }
+                });
+            }
+        }
+
+        function openQuickModal(date, time, therapist) {
+            openModal(null, date);
+            document.getElementById('startTimeSelect').value = time;
+            document.getElementById('therapistSelect').value = therapist;
+        }
+
+        function openModal(b = null, dateStr = null) {
+            const modal = document.getElementById('bookingModal');
+            const form = document.getElementById('bookingForm');
+            form.reset();
+            const targetDate = dateStr || getDs(currentDate);
+            
+            document.getElementById('bookingDate').value = targetDate;
+            document.getElementById('originalBookingDate').value = targetDate;
+            document.getElementById('modalSubtitle').textContent = `Configuration for ${targetDate}`;
+            document.getElementById('expiryProgressContainer').classList.add('hidden');
+
+            if (b) {
+                document.getElementById('modalTitle').textContent = '予約内容の編集';
+                document.getElementById('bookingId').value = b.id;
+                document.getElementById('patientName').value = b.patientName;
+                document.getElementById('therapistSelect').value = b.therapist;
+                document.getElementById('startTimeSelect').value = b.startTime;
+                document.getElementById('units').value = b.units;
+                document.getElementById('useBus').checked = b.useBus || false;
+                if(b.firstVisitDate) syncFromCalendar(b.firstVisitDate);
+                document.getElementById('deleteBtn').classList.remove('hidden');
+            } else {
+                document.getElementById('modalTitle').textContent = '新規予約登録';
+                document.getElementById('bookingId').value = '';
+                document.getElementById('deleteBtn').classList.add('hidden');
+            }
+            modal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('bookingModal').classList.add('hidden');
+        }
+
+        function handleFormSubmit(e) {
+            e.preventDefault();
+            const id = document.getElementById('bookingId').value || Date.now().toString();
+            const date = document.getElementById('bookingDate').value;
+            const originalDate = document.getElementById('originalBookingDate').value;
+            const patientName = document.getElementById('patientName').value;
+            const firstVisitDate = document.getElementById('firstVisitDate').value;
+            const useBus = document.getElementById('useBus').checked;
+
+            const newBooking = {
+                id,
+                patientName,
+                therapist: document.getElementById('therapistSelect').value,
+                startTime: document.getElementById('startTimeSelect').value,
+                units: parseInt(document.getElementById('units').value),
+                status: 'reserved',
+                firstVisitDate,
+                useBus
+            };
+
+            // 患者マスター更新
+            patientMaster[patientName] = { firstVisitDate, useBus };
+
+            // 既存の削除（編集/移動時）
+            if (allBookings[originalDate]) {
+                allBookings[originalDate] = allBookings[originalDate].filter(b => b.id !== id);
+            }
+            
+            // 新規追加
+            if (!allBookings[date]) allBookings[date] = [];
+            allBookings[date].push(newBooking);
+
+            saveToLocal();
+            closeModal();
+            refreshUI();
+            updatePatientDatalist();
+        }
+
+        function deleteBooking() {
+            const id = document.getElementById('bookingId').value;
+            const date = document.getElementById('originalBookingDate').value;
+            if (allBookings[date]) {
+                allBookings[date] = allBookings[date].filter(b => b.id !== id);
+                saveToLocal();
+                closeModal();
+                refreshUI();
+            }
+        }
+
+        function autoFillPatientData(name) {
+            if (patientMaster[name]) {
+                const data = patientMaster[name];
+                if(data.firstVisitDate) syncFromCalendar(data.firstVisitDate);
+                document.getElementById('useBus').checked = data.useBus || false;
+            }
+        }
+
+        function updateElapsedDisplay(val) {
+            if(!val) return;
+            const container = document.getElementById('expiryProgressContainer');
+            const elapsedDaysDisplay = document.getElementById('elapsedDaysDisplay');
+            const bar = document.getElementById('expiryProgressBar');
+            const leftText = document.getElementById('daysLeftText');
+            
+            const elapsed = Math.floor((new Date() - new Date(val)) / (1000 * 60 * 60 * 24));
+            container.classList.remove('hidden');
+            elapsedDaysDisplay.textContent = `${elapsed}日経過`;
+            
+            const percent = Math.min(100, (elapsed / 150) * 100);
+            bar.style.width = `${percent}%`;
+            
+            if (elapsed >= 150) {
+                bar.className = 'h-full bg-red-600 transition-all';
+                leftText.textContent = '150日超過！';
+                leftText.className = 'text-[10px] font-black px-2 py-1 rounded-lg bg-red-100 text-red-600';
+            } else if (elapsed >= 140) {
+                bar.className = 'h-full bg-amber-500 transition-all';
+                leftText.textContent = `あと${150-elapsed}日`;
+                leftText.className = 'text-[10px] font-black px-2 py-1 rounded-lg bg-amber-100 text-amber-600';
+            } else {
+                bar.className = 'h-full bg-blue-500 transition-all';
+                leftText.textContent = `あと${150-elapsed}日`;
+                leftText.className = 'text-[10px] font-black px-2 py-1 rounded-lg bg-blue-100 text-blue-600';
+            }
+        }
+
+        function updateStats() {
+            const ds = getDs(currentDate);
+            const todayBookings = allBookings[ds] || [];
+            
+            const totalUnits = todayBookings.reduce((sum, b) => sum + b.units, 0);
+            const busCount = todayBookings.filter(b => b.useBus).length;
+            
+            let alertCount = 0;
+            todayBookings.forEach(b => {
+                if(b.firstVisitDate) {
+                    const elapsed = Math.floor((new Date() - new Date(b.firstVisitDate)) / (1000 * 60 * 60 * 24));
+                    if(elapsed >= 140) alertCount++;
+                }
+            });
+
+            document.getElementById('statTotalUnits').textContent = `${totalUnits} 単位`;
+            document.getElementById('statTotalBookings').textContent = `${todayBookings.length} 件`;
+            document.getElementById('statBusCount').textContent = `${busCount} 名`;
+            document.getElementById('statAlerts').textContent = `${alertCount} 名`;
+        }
+
+        // スタッフ管理
+        function toggleStaffManager() {
+            const m = document.getElementById('staffModal');
+            m.classList.toggle('hidden');
+            renderStaffList();
+        }
+
+        function renderStaffList() {
+            const container = document.getElementById('staffListContainer');
+            container.innerHTML = staffMembers.map(s => `
+                <div class="flex justify-between items-center p-4 border-b border-slate-100 hover:bg-white transition">
+                    <span class="font-black text-slate-700">${s}</span>
+                    <button onclick="removeStaff('${s}')" class="text-slate-300 hover:text-red-500 transition"><i class="fas fa-times-circle"></i></button>
+                </div>
+            `).join('');
+        }
+
+        function addStaff() {
+            const name = document.getElementById('newStaffName').value.trim();
+            if (name && !staffMembers.includes(name)) {
+                staffMembers.push(name);
+                saveToLocal();
+                document.getElementById('newStaffName').value = '';
+                renderStaffList();
+                refreshUI();
+            }
+        }
+
+        function removeStaff(name) {
+            staffMembers = staffMembers.filter(s => s !== name);
+            saveToLocal();
+            renderStaffList();
+            refreshUI();
+        }
+
+        function updateTherapistSelect() {
+            const sel = document.getElementById('therapistSelect');
+            sel.innerHTML = staffMembers.map(s => `<option value="${s}">${s}</option>`).join('');
+        }
+
+        // 患者名簿
+        function toggleMasterView() {
+            const m = document.getElementById('masterModal');
+            m.classList.toggle('hidden');
+            if(!m.classList.contains('hidden')) renderMasterList();
+        }
+
+        function renderMasterList() {
+            const body = document.getElementById('masterTableBody');
+            body.innerHTML = '';
+            Object.entries(patientMaster).forEach(([name, data]) => {
+                const elapsed = data.firstVisitDate ? Math.floor((new Date() - new Date(data.firstVisitDate)) / (1000 * 60 * 60 * 24)) : '--';
+                const statusClass = elapsed >= 150 ? 'text-red-600 font-black' : (elapsed >= 140 ? 'text-amber-600 font-black' : 'text-slate-500');
+                
+                body.innerHTML += `
+                    <tr class="border-b border-slate-50 hover:bg-blue-50/30 transition">
+                        <td class="p-4 font-black text-slate-800">${name}</td>
+                        <td class="p-4 text-center">
+                            <div class="text-sm font-bold">${data.firstVisitDate || '未設定'}</div>
+                            <div class="text-[10px] ${statusClass}">${elapsed}日経過</div>
+                        </td>
+                        <td class="p-4 text-center">${data.useBus ? '<i class="fas fa-bus text-amber-500"></i>' : '-'}</td>
+                        <td class="p-4 text-right">
+                            <button onclick="deleteMasterPatient('${name}')" class="text-slate-300 hover:text-red-500 transition px-2"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function deleteMasterPatient(name) {
+            if(confirm(`${name}さんのデータを名簿から削除しますか？`)) {
+                delete patientMaster[name];
+                saveToLocal();
+                renderMasterList();
+                updatePatientDatalist();
+            }
+        }
+
+        function updatePatientDatalist() {
+            const dl = document.getElementById('patientList');
+            dl.innerHTML = Object.keys(patientMaster).map(name => `<option value="${name}">`).join('');
+        }
+
+        function filterMasterList() {
+            const term = document.getElementById('masterSearch').value.toLowerCase();
+            const rows = document.getElementById('masterTableBody').querySelectorAll('tr');
+            rows.forEach(row => {
+                const name = row.cells[0].textContent.toLowerCase();
+                row.style.display = name.includes(term) ? '' : 'none';
+            });
+        }
+    </script>
+</body>
+</html>
